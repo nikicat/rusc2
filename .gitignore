@@ -1,3 +1,4 @@
 /target
+/replays
 *.zip
 .claude/settings.local.json
