@@ -378,7 +378,7 @@ fn main() -> SC2Result<()> {
 
     run_vs_computer(
         &mut Rusc2Bot::default(),
-        Computer::new(Race::Random, Difficulty::VeryEasy, None),
+        Computer::new(Race::Random, Difficulty::Hard, None),
         "AcropolisLE",
         LaunchOptions {
             save_replay_as: Some(&replay_path),
