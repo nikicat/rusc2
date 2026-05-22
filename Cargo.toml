@@ -1,0 +1,10 @@
+[package]
+name = "rusc2"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+rust-sc2 = { git = "https://github.com/UltraMachine/rust-sc2" }
+
+[patch.crates-io]
+sc2-proto = { git = "https://github.com/LordBlackhawk/sc2-proto-rs.git", branch = "bugfix/regenerate-with-newer-version-of-protoc" }
