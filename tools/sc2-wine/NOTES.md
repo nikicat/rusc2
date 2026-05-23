@@ -64,6 +64,16 @@ Notes:
   s2protocol path goes around that check.
 - We launch the latest engine (Base96883) and let SC2 do the version switch
   itself; trying to launch the matching engine directly hits the NGDP check.
+- The relaunched engine doesn't preserve our `-listen/-port` args — it
+  binds the default port 6119 instead, and that port serves only the
+  Battle.net Agent protocol (`/sc2api` returns 404). So the websocket goes
+  away after `RequestStartReplay`; clean shutdown via `RequestQuit` isn't
+  possible from this point on. Instead the launcher uses
+  `PR_SET_CHILD_SUBREAPER` so every wine descendant (including the
+  relaunched SC2) reparents to it, polls `/proc/<self>/task/<tid>/children`
+  for `SC2_x64.exe` to detect window-close, and runs `wineserver -k` on
+  Ctrl+C to tear the prefix down (Windows apps under wine have no signal
+  handlers, so `kill SC2_x64.exe` is effectively SIGKILL anyway).
 
 ## Patching workflow
 

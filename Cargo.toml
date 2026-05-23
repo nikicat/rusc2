@@ -9,6 +9,7 @@ rust-sc2 = { git = "https://github.com/UltraMachine/rust-sc2" }
 sc2-proto = "0.2.3"
 protobuf = "2.17"
 tungstenite = { version = "0.17", default-features = false }
+libc = "0.2"
 
 [patch.crates-io]
 sc2-proto = { git = "https://github.com/LordBlackhawk/sc2-proto-rs.git", branch = "bugfix/regenerate-with-newer-version-of-protoc" }

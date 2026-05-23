@@ -10,6 +10,7 @@
 use std::{
     net::TcpStream,
     process::{Child, Command, Stdio},
+    sync::atomic::{AtomicBool, Ordering},
     thread,
     time::{Duration, Instant},
 };
@@ -17,6 +18,61 @@ use std::{
 use protobuf::Message;
 use sc2_proto::sc2api::{Request, RequestStartReplay};
 use tungstenite::{client::connect, protocol::WebSocket, stream::MaybeTlsStream};
+
+static SHUTDOWN: AtomicBool = AtomicBool::new(false);
+
+extern "C" fn on_signal(_: libc::c_int) {
+    SHUTDOWN.store(true, Ordering::SeqCst);
+}
+
+fn install_signal_handler() {
+    let handler = on_signal as *const () as libc::sighandler_t;
+    unsafe {
+        libc::signal(libc::SIGINT, handler);
+        libc::signal(libc::SIGTERM, handler);
+        libc::signal(libc::SIGHUP, handler);
+    }
+}
+
+/// Make this process the subreaper of its descendants. Without this, when
+/// SC2 self-relaunches into the engine that matches the replay (Base96883
+/// → Base75689), the new wine processes get reparented to init and escape
+/// our process tree. With it, every wine descendant — wineserver,
+/// winedevice, the relaunched SC2_x64.exe, all of it — ends up under us,
+/// so /proc/self/task/<tid>/children sees the whole subtree.
+fn install_subreaper() {
+    unsafe {
+        libc::prctl(libc::PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0);
+    }
+}
+
+/// True iff any descendant in our subtree has SC2_x64.exe in its cmdline.
+fn sc2_alive_in_subtree() -> bool {
+    descendant_has_cmd(std::process::id(), "SC2_x64.exe")
+}
+
+fn descendant_has_cmd(pid: u32, needle: &str) -> bool {
+    let Ok(tasks) = std::fs::read_dir(format!("/proc/{pid}/task")) else {
+        return false;
+    };
+    for task in tasks.flatten() {
+        let tid = task.file_name();
+        let path = format!("/proc/{pid}/task/{}/children", tid.to_string_lossy());
+        let Ok(children) = std::fs::read_to_string(path) else { continue };
+        for tok in children.split_whitespace() {
+            let Ok(child) = tok.parse::<u32>() else { continue };
+            if let Ok(cmd) = std::fs::read_to_string(format!("/proc/{child}/cmdline")) {
+                if cmd.contains(needle) {
+                    return true;
+                }
+            }
+            if descendant_has_cmd(child, needle) {
+                return true;
+            }
+        }
+    }
+    false
+}
 
 /// Windows install root that Wine sees as `E:\Games\StarCraft II`.
 const SC2_DIR: &str = "/run/media/nb/E/Games/StarCraft II";
@@ -42,6 +98,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let port = pick_free_port();
     println!("[replay] launching SC2 Base{} on port {} for {}", REPLAY_BASE_VERSION, port, replay_path);
 
+    install_signal_handler();
+    install_subreaper();
     let _sc2 = spawn_sc2(port)?;
 
     let mut ws = wait_for_websocket(port, Duration::from_secs(30))?;
@@ -57,11 +115,40 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     iface.set_score(true);
     sr.set_options(iface);
     send(&mut ws, &req)?;
+    // SC2 self-relaunches into the engine matching the replay and the new
+    // instance has no API server (port 6119 returns 404 on /sc2api). The
+    // original ws is useless after this; subreaper + /proc-walk for liveness
+    // from here on.
+    drop(ws);
 
-    // SC2 ignores stdin and runs until the user quits the window. Block here
-    // forever so the child stays alive and our process owns it.
-    println!("[replay] replay loaded — close the SC2 window to exit");
-    thread::sleep(Duration::from_secs(60 * 60 * 12));
+    // SC2 disappears briefly between the original engine dying and the
+    // matching engine starting. Require several consecutive empty checks
+    // before deciding the user closed the window.
+    println!("[replay] replay loaded — Ctrl+C or close the window to exit");
+    const GRACE_SECS: u32 = 15;
+    let mut absent_for = 0;
+    while !SHUTDOWN.load(Ordering::SeqCst) {
+        thread::sleep(Duration::from_secs(1));
+        if sc2_alive_in_subtree() {
+            absent_for = 0;
+        } else {
+            absent_for += 1;
+            if absent_for >= GRACE_SECS {
+                println!("[replay] sc2 window closed");
+                break;
+            }
+        }
+    }
+    println!("[replay] tearing down wine prefix");
+    let _ = Command::new("wineserver")
+        .arg("-k")
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+    while sc2_alive_in_subtree() {
+        thread::sleep(Duration::from_millis(250));
+    }
+    println!("[replay] sc2 exited");
     Ok(())
 }
 
