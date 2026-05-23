@@ -1,6 +1,7 @@
 use rust_sc2::prelude::*;
 use std::cmp::Ordering;
 
+use crate::config::StrategyConfig;
 use crate::metrics::{Metrics, SNAPSHOT_INTERVAL_LOOPS, Snapshot};
 use crate::sidecar::Sidecar;
 
@@ -9,6 +10,7 @@ use crate::sidecar::Sidecar;
 pub struct Rusc2Bot {
     last_loop_distributed: u32,
     pub metrics: Metrics,
+    pub config: StrategyConfig,
 
     // Per-game context (set by batch runner before run_vs_computer).
     opponent_race: Race,
@@ -22,6 +24,10 @@ pub struct Rusc2Bot {
 }
 
 impl Rusc2Bot {
+    pub fn set_config(&mut self, config: StrategyConfig) {
+        self.config = config;
+    }
+
     pub fn set_context(
         &mut self,
         opponent_race: Race,
@@ -92,6 +98,7 @@ impl Player for Rusc2Bot {
             ts: self.started_ts,
             game_index: self.game_index,
             git_sha: &self.git_sha,
+            strategy: &self.config.name,
             map: &self.map_name,
             difficulty: &self.difficulty,
             opponent_race: crate::cli::race_str(self.opponent_race),
@@ -230,7 +237,11 @@ impl Rusc2Bot {
         let has_enough_gas = self.can_afford_upgrade(speed_upgrade)
             || self.has_upgrade(speed_upgrade)
             || self.is_ordered_upgrade(speed_upgrade);
-        let target_gas_workers = Some(if has_enough_gas { 0 } else { 3 });
+        let target_gas_workers = Some(if has_enough_gas {
+            self.config.economy.gas_workers_post_speed
+        } else {
+            self.config.economy.gas_workers_pre_speed
+        });
 
         self.units.my.gas_buildings.iter().ready().for_each(|gas| {
             match gas.assigned_harvesters().cmp(&target_gas_workers) {
@@ -322,9 +333,10 @@ impl Rusc2Bot {
         }
 
         let over = UnitTypeId::Overlord;
-        if self.supply_left < 3
+        if self.supply_left < self.config.supply.overlord_margin
             && self.supply_cap < 200
-            && self.counter().ordered().count(over) == 0
+            && (self.counter().ordered().count(over) as u32)
+                < self.config.supply.max_ordered_overlords
             && self.can_afford(over, false)
         {
             if let Some(larva) = self.units.my.larvas.pop() {
@@ -334,10 +346,13 @@ impl Rusc2Bot {
         }
 
         let drone = UnitTypeId::Drone;
-        if (self.supply_workers as usize)
-            < 96.min(self.counter().all().count(UnitTypeId::Hatchery) * 16)
-            && self.can_afford(drone, true)
-        {
+        let bases = self.counter().all().count(UnitTypeId::Hatchery) as u32;
+        let worker_target = self
+            .config
+            .economy
+            .worker_cap
+            .min(bases * self.config.economy.workers_per_base);
+        if self.supply_workers < worker_target && self.can_afford(drone, true) {
             if let Some(larva) = self.units.my.larvas.pop() {
                 larva.train(drone, false);
                 self.subtract_resources(drone, true);
@@ -461,14 +476,21 @@ impl Rusc2Bot {
         }
 
         let speed_upgrade = UpgradeId::Zerglingmovementspeed;
-        let speed_upgrade_is_almost_ready =
-            self.has_upgrade(speed_upgrade) || self.upgrade_progress(speed_upgrade) >= 0.8;
+        let speed_upgrade_is_almost_ready = self.has_upgrade(speed_upgrade)
+            || self.upgrade_progress(speed_upgrade) >= self.config.army.attack_when_speed_progress;
 
+        let defense_radius = self.config.army.defense_radius;
         let targets = if speed_upgrade_is_almost_ready {
             self.units.enemy.all.ground()
         } else {
             self.units.enemy.all.filter(|e| {
-                !e.is_flying() && self.units.my.townhalls.iter().any(|h| h.is_closer(25.0, *e))
+                !e.is_flying()
+                    && self
+                        .units
+                        .my
+                        .townhalls
+                        .iter()
+                        .any(|h| h.is_closer(defense_radius, *e))
             })
         };
         if !targets.is_empty() {

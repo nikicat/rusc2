@@ -1,0 +1,11 @@
+# Baseline batch — the standard ladder vs Hard AI.
+# Run: cargo run --release --bin rusc2 -- --batch configs/batches/baseline.toml
+
+strategy = "zerg_rush"
+difficulty = "hard"
+realtime = false
+
+[[run]]
+races = ["zerg", "terran", "protoss"]
+maps = ["AcropolisLE", "ThunderbirdLE", "DiscoBloodbathLE"]
+games_per_cell = 3

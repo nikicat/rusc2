@@ -1,10 +1,13 @@
 use rust_sc2::prelude::*;
+use std::path::PathBuf;
 
 pub struct Cli {
     pub games_per_cell: u32,
     pub races: Vec<Race>,
     pub maps: Vec<String>,
     pub difficulty: Difficulty,
+    pub strategy: String,
+    pub batch: Option<PathBuf>,
     pub realtime: bool,
 }
 
@@ -15,6 +18,8 @@ impl Default for Cli {
             races: vec![Race::Random],
             maps: vec!["AcropolisLE".to_string()],
             difficulty: Difficulty::Hard,
+            strategy: "zerg_rush".into(),
+            batch: None,
             realtime: false,
         }
     }
@@ -57,6 +62,12 @@ impl Cli {
                 "--difficulty" | "-d" => {
                     cli.difficulty = parse_difficulty(&take_val(arg)?)?;
                 }
+                "--strategy" | "-s" => {
+                    cli.strategy = take_val(arg)?;
+                }
+                "--batch" | "-b" => {
+                    cli.batch = Some(PathBuf::from(take_val(arg)?));
+                }
                 "--realtime" => {
                     cli.realtime = true;
                 }
@@ -85,9 +96,16 @@ const HELP: &str = "rusc2 — Zerg bot batch runner
 
 Usage:
   rusc2 [--games-per-cell N] [--races zerg,terran,protoss,random]
-        [--maps AcropolisLE,ThunderbirdLE] [--difficulty hard] [--realtime]
+        [--maps AcropolisLE,ThunderbirdLE] [--difficulty hard]
+        [--strategy zerg_rush] [--realtime]
+  rusc2 --batch configs/batches/baseline.toml
 
-Defaults: --games-per-cell 1 --races random --maps AcropolisLE --difficulty hard
+Defaults: --games-per-cell 1 --races random --maps AcropolisLE
+          --difficulty hard --strategy zerg_rush
+
+When --batch is given, ad-hoc race/map/difficulty/strategy flags are
+ignored in favor of the batch file's [[run]] entries. --realtime still
+applies if the batch file does not set realtime.
 ";
 
 pub fn parse_race(s: &str) -> Result<Race, String> {

@@ -22,11 +22,17 @@ cargo build --release --bin replay    # standalone replay viewer (Wine)
 | `--races zerg,terran,protoss,random` | `random` | opponent races |
 | `--maps AcropolisLE,ThunderbirdLE,...` | `AcropolisLE` | maps to rotate through |
 | `--difficulty hard`, `-d hard` | `hard` | built-in AI difficulty |
+| `--strategy NAME`, `-s NAME` | `zerg_rush` | loads `configs/strategies/<NAME>.toml` |
+| `--batch PATH`, `-b PATH` | — | run a campaign described in a TOML batch file |
 | `--realtime` | off | run at real-time game speed (otherwise as fast as possible) |
 
 Total games run = `games-per-cell × len(races) × len(maps)`. Each game
 saves a replay under `replays/` plus a sidecar JSON with the result and
 live metrics (see schema below).
+
+When `--batch` is used, the batch file's `[[run]]` entries replace the
+ad-hoc `--races / --maps / --difficulty / --strategy` flags; `--realtime`
+still applies if the batch file doesn't set it.
 
 Examples:
 
@@ -39,7 +45,30 @@ Examples:
   --races zerg,terran,protoss,random \
   --maps AcropolisLE,ThunderbirdLE,DiscoBloodbathLE \
   -d hard
+
+# Drive a pre-defined campaign
+./target/release/rusc2 --batch configs/batches/baseline.toml
 ```
+
+## Configs
+
+```
+configs/
+  strategies/
+    zerg_rush.toml    # bot tunables: worker cap, gas counts, supply margin...
+  batches/
+    baseline.toml     # ladder vs Hard, 3 races × 3 maps × 3 games
+```
+
+A **strategy** is a named set of scalar tunables the bot reads at runtime.
+Fields are forward-compatible — omit any field and the bot falls back to a
+sensible default. To try a variant, copy `zerg_rush.toml` and run
+`rusc2 -s <new_name>`. The strategy name is written into each game's
+sidecar JSON so `batch_report.py` can A/B them.
+
+A **batch** is a list of `[[run]]` entries (races × maps × games), each
+optionally overriding the batch-level `strategy` / `difficulty`. One
+campaign file → one `rusc2 --batch path.toml` invocation.
 
 ## Reading results
 
@@ -62,12 +91,18 @@ src/
   lib.rs       module index + LOOPS_PER_SECOND
   main.rs      thin entry — parse CLI, run_batch
   cli.rs       arg parsing, Race/Difficulty helpers
-  batch.rs     per-game loop, replay naming, W/L tally
+  batch.rs     plan expansion + per-game loop
   bot.rs       Rusc2Bot + Player impl + strategy methods
+  config.rs    StrategyConfig / BatchConfig (serde + toml)
   metrics.rs   Metrics, Snapshot, computed accessors
   sidecar.rs   Sidecar struct + JSON writer
   bin/
     replay.rs  standalone replay viewer (Wine + websocket)
+configs/
+  strategies/  bot tunable presets
+  batches/     campaign descriptions
+docs/
+  BUGS.md      known bugs / improvements with severity + location
 tools/
   batch_report.py   aggregate sidecar JSONs into a markdown report
   replay_summary.py per-replay build order / production / score
@@ -88,6 +123,7 @@ Each game writes `replays/<replay>.SC2Replay.json` next to its replay:
   "ts": 1779559347,          // unix seconds at game start
   "game_index": 1,           // 1-based index within the batch
   "git_sha": "de67309",      // git rev-parse --short HEAD
+  "strategy": "zerg_rush",   // name from configs/strategies/<NAME>.toml
   "map": "AcropolisLE",
   "difficulty": "veryeasy",
   "opponent_race": "zerg",

@@ -9,6 +9,7 @@ pub struct Sidecar<'a> {
     pub ts: u64,
     pub game_index: u32,
     pub git_sha: &'a str,
+    pub strategy: &'a str,
     pub map: &'a str,
     pub difficulty: &'a str,
     pub opponent_race: &'a str,
@@ -33,6 +34,7 @@ impl Sidecar<'_> {
         write!(s, "\"ts\":{},", self.ts).unwrap();
         write!(s, "\"game_index\":{},", self.game_index).unwrap();
         write!(s, "\"git_sha\":{},", json_str(self.git_sha)).unwrap();
+        write!(s, "\"strategy\":{},", json_str(self.strategy)).unwrap();
         write!(s, "\"map\":{},", json_str(self.map)).unwrap();
         write!(s, "\"difficulty\":{},", json_str(self.difficulty)).unwrap();
         write!(s, "\"opponent_race\":{},", json_str(self.opponent_race)).unwrap();

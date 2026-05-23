@@ -1,0 +1,16 @@
+name = "zerg_rush"
+description = "Mass zergling rush. One extractor for speed, then floods lings on attack timing."
+
+[economy]
+worker_cap = 96
+workers_per_base = 16
+gas_workers_pre_speed = 3
+gas_workers_post_speed = 0
+
+[army]
+defense_radius = 25.0
+attack_when_speed_progress = 0.8
+
+[supply]
+overlord_margin = 3
+max_ordered_overlords = 1
