@@ -14,18 +14,21 @@ confirm the metric moved.
 ## Macro
 
 🔴 **Severe supply blocks**
-Supply blocked 264s / 525s game (smoke test, sidecar `metrics.supply_block_seconds`).
+Supply blocked 269s / 1205s game (20-min zvz, sidecar `metrics.supply_block_seconds`;
+earlier 5-min smoke test was 264s / 525s — block rate is worse early when
+hatch sprawl outruns overlord production).
 @ `src/bot.rs::order_units` overlord trigger.
 Trigger is `supply_left < 3 && ordered_count == 0` — with many hatches injecting,
 supply consumption outruns a single queued overlord.
 **Fix:** scale margin by injecting-hatch count (~4·hatches); allow multiple
 overlords in flight (`ordered_count < ceil(hatches/2)` or similar).
 
-🔴 **Inject uptime ~60%** — target ≥90%
-sidecar `metrics.inject_uptime_mean`.
+🔴 **Inject uptime ~53%** — target ≥90%
+sidecar `metrics.inject_uptime_mean` (20-min zvz with 18 hatcheries).
 @ `src/bot.rs::order_units` queen training.
 Queens only train from `townhalls.first()`. Distant hatches wait for a
-queen to walk from the main and miss inject cycles.
+queen to walk from the main and miss inject cycles. Gets worse as we
+sprawl (see over-expansion bug).
 **Fix:** train each queen from its closest queen-less townhall.
 
 🟡 **Queens not replaced if killed**
@@ -39,10 +42,22 @@ sidecar `metrics.idle_larva_per_loop`. Caused by upstream bottlenecks
 (supply block, gas shortage for higher-tech units). Should drop as the
 two bugs above are fixed.
 
-🟡 **Over-expanding without army**
+🔴 **Over-expanding without army**
+Confirmed: 18 hatcheries built in a single 20-min zvz (sidecar
+`metrics.hatcheries`). Sprawl directly amplifies the inject + supply-block
+bugs above (queens walk further, overlord cadence can't keep up).
 @ `src/bot.rs::build` — any spare 75 minerals + `can_afford(Hatchery)` →
 build hatch, no cap. Late-game floods the map with unsaturated bases.
 **Fix:** cap hatches at e.g. `min(workers / 14 + 1, 4)` early, lift later.
+
+🔴 **Mineral float / nothing to spend on past supply 200**
+20-min zvz: stockpiled 9075 minerals at loop ~17000 and held >2k for the
+remaining 10 in-game min (sidecar snapshots). Caused by ling-only roster +
+supply cap 200 + extra hatch spam doesn't drain the bank.
+@ `src/bot.rs::build`, `order_units` — no high-cost mineral sinks
+(Hydra Den+Hydras, Ultras, Spines, Spores, more Queens).
+**Fix:** once supply ≥ ~180 and minerals > 1000, prefer tech buildings,
+static defense, and higher-tier units over more hatches.
 
 ## Tech & economy
 
@@ -104,6 +119,14 @@ time would be useful).
 geometries. Verify on Thunderbird / Disco Bloodbath.
 
 ## Tooling
+
+🟢 **Surrender cap is global, not per-strategy**
+Batch runner now forfeits a game when `game_loop > batch.max_game_loops`
+(default 27000 ≈ 20 in-game min) via `Rusc2Bot::on_step` → `debug.end_game()`.
+Replay + sidecar still get written. The knob is per-batch only — strategies
+that legitimately need longer games (e.g. macro openings) can't override it.
+**Fix:** allow `max_game_loops` in `StrategyConfig` and let the batch
+default apply only when the strategy doesn't set one.
 
 🟢 **No before/after diff in batch_report**
 Currently we read by `--sha`. A side-by-side `--compare <sha_a> <sha_b>`

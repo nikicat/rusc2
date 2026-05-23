@@ -11,6 +11,9 @@ pub struct Rusc2Bot {
     last_loop_distributed: u32,
     pub metrics: Metrics,
     pub config: StrategyConfig,
+    /// Forfeit the game after this many game-loops; 0 disables.
+    max_game_loops: u32,
+    surrendered: bool,
 
     // Per-game context (set by batch runner before run_vs_computer).
     opponent_race: Race,
@@ -26,6 +29,10 @@ pub struct Rusc2Bot {
 impl Rusc2Bot {
     pub fn set_config(&mut self, config: StrategyConfig) {
         self.config = config;
+    }
+
+    pub fn set_max_game_loops(&mut self, loops: u32) {
+        self.max_game_loops = loops;
     }
 
     pub fn set_context(
@@ -70,6 +77,19 @@ impl Player for Rusc2Bot {
     }
 
     fn on_step(&mut self, _iteration: usize) -> SC2Result<()> {
+        if self.max_game_loops > 0
+            && !self.surrendered
+            && self.state.observation.game_loop() > self.max_game_loops
+        {
+            eprintln!(
+                "[rusc2] surrendering at game_loop={} (cap={})",
+                self.state.observation.game_loop(),
+                self.max_game_loops,
+            );
+            self.debug.end_game();
+            self.surrendered = true;
+            return Ok(());
+        }
         self.distribute_workers();
         self.upgrades();
         self.build();

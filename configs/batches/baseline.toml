@@ -4,6 +4,8 @@
 strategy = "zerg_rush"
 difficulty = "hard"
 realtime = false
+# Surrender stuck games. 27000 ≈ 20 in-game min @ 22.4 lps. 0 disables.
+max_game_loops = 27000
 
 [[run]]
 races = ["zerg", "terran", "protoss"]

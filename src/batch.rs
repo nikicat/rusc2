@@ -4,7 +4,9 @@ use rust_sc2::prelude::*;
 
 use crate::bot::Rusc2Bot;
 use crate::cli::{Cli, difficulty_str, parse_difficulty, parse_race, race_str};
-use crate::config::{BatchConfig, StrategyConfig, load_batch, load_strategy};
+use crate::config::{
+    BatchConfig, StrategyConfig, default_max_game_loops, load_batch, load_strategy,
+};
 use crate::sidecar::git_sha;
 
 /// One concrete run: N games of (strategy, race, map, difficulty).
@@ -18,6 +20,8 @@ pub struct Cell {
 
 pub struct Plan {
     pub realtime: bool,
+    /// Forfeit a game after this many game-loops; 0 disables.
+    pub max_game_loops: u32,
     pub cells: Vec<Cell>,
 }
 
@@ -50,6 +54,7 @@ pub fn expand_plan(cli: &Cli) -> Result<Plan, String> {
     }
     Ok(Plan {
         realtime: cli.realtime,
+        max_game_loops: default_max_game_loops(),
         cells,
     })
 }
@@ -96,6 +101,7 @@ fn plan_from_batch(batch: BatchConfig, cli_realtime: bool) -> Plan {
     }
     Plan {
         realtime: batch.realtime || cli_realtime,
+        max_game_loops: batch.max_game_loops,
         cells,
     }
 }
@@ -109,9 +115,10 @@ fn run_plan(plan: &Plan) -> SC2Result<()> {
     let mut losses = 0u32;
 
     println!(
-        "[batch] {total} games across {} cells | realtime={} sha={}",
+        "[batch] {total} games across {} cells | realtime={} max_loops={} sha={}",
         plan.cells.len(),
         plan.realtime,
+        plan.max_game_loops,
         sha,
     );
 
@@ -137,6 +144,7 @@ fn run_plan(plan: &Plan) -> SC2Result<()> {
 
             let mut bot = Rusc2Bot::default();
             bot.set_config(cell.strategy.clone());
+            bot.set_max_game_loops(plan.max_game_loops);
             bot.set_context(
                 cell.race,
                 cell.map.clone(),

@@ -112,6 +112,10 @@ pub struct BatchConfig {
     pub difficulty: String,
     #[serde(default)]
     pub realtime: bool,
+    /// Forfeit a game after this many game-loops. 0 disables the cap.
+    /// Default ~20 in-game minutes (22.4 lps × 60 × 20 ≈ 27000).
+    #[serde(default = "default_max_game_loops")]
+    pub max_game_loops: u32,
     #[serde(default, rename = "run")]
     pub runs: Vec<BatchRun>,
 }
@@ -121,6 +125,9 @@ fn default_strategy() -> String {
 }
 fn default_difficulty() -> String {
     "hard".into()
+}
+pub fn default_max_game_loops() -> u32 {
+    27_000
 }
 
 #[derive(Debug, Clone, Deserialize)]
