@@ -2,3 +2,6 @@
 /replays
 *.zip
 .claude/settings.local.json
+tools/sc2-wine/last-launch.log
+tools/sc2-wine/wrapper.exe
+tools/sc2-wine/dns_pin*.so
