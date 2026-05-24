@@ -577,7 +577,7 @@ dependencies = [
  "sc2-proto",
  "serde",
  "toml",
- "tungstenite",
+ "tungstenite 0.20.1",
 ]
 
 [[package]]
@@ -602,7 +602,7 @@ dependencies = [
  "rustc-hash",
  "sc2-macro",
  "sc2-proto",
- "tungstenite",
+ "tungstenite 0.17.3",
 ]
 
 [[package]]
@@ -820,6 +820,20 @@ dependencies = [
  "sha-1",
  "thiserror",
  "url",
+ "utf-8",
+]
+
+[[package]]
+name = "tungstenite"
+version = "0.20.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9e3dac10fd62eaf6617d3a904ae222845979aec67c615d1c842b4002c7666fb9"
+dependencies = [
+ "byteorder",
+ "bytes",
+ "log",
+ "rand",
+ "thiserror",
  "utf-8",
 ]
 
